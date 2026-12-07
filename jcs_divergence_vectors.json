@@ -1,0 +1,123 @@
+{
+  "spec": "RFC 8785 (JCS)",
+  "purpose": "Inputs where a naive canonicalizer (json.dumps with sort_keys and compact separators, or the equivalent in any language) produces different bytes than RFC 8785 requires. Two implementations that disagree here produce different digests for the same logical object, so a signature made by one fails verification by the other.",
+  "how_to_use": "Run each input through your canonicalizer and compare the bytes to expected_canonical. A mismatch means your implementation is not RFC 8785 conformant and will not interoperate with one that is.",
+  "vectors": [
+    {
+      "name": "num-integral-float",
+      "why_it_matters": "ES6 renders an integral float with no decimal point. json.dumps keeps '1.0'.",
+      "input": {
+        "amount": 1.0
+      },
+      "expected_canonical": "{\"amount\":1}",
+      "naive_output": "{\"amount\":1.0}",
+      "naive_is_wrong": true
+    },
+    {
+      "name": "num-integral-float-large",
+      "why_it_matters": "Same class, larger value: '100' against '100.0'.",
+      "input": {
+        "amount": 100.0
+      },
+      "expected_canonical": "{\"amount\":100}",
+      "naive_output": "{\"amount\":100.0}",
+      "naive_is_wrong": true
+    },
+    {
+      "name": "num-small-exponent",
+      "why_it_matters": "Below 1e-6 ES6 switches to exponential and writes 'e-7'. Python writes 'e-07'.",
+      "input": {
+        "rate": 1e-07
+      },
+      "expected_canonical": "{\"rate\":1e-7}",
+      "naive_output": "{\"rate\":1e-07}",
+      "naive_is_wrong": true
+    },
+    {
+      "name": "num-negative-zero",
+      "why_it_matters": "ES6 renders negative zero as '0'. Python writes '-0.0'. One value, two digests.",
+      "input": {
+        "delta": -0.0
+      },
+      "expected_canonical": "{\"delta\":0}",
+      "naive_output": "{\"delta\":-0.0}",
+      "naive_is_wrong": true
+    },
+    {
+      "name": "num-exponent-boundary",
+      "why_it_matters": "The 1e21 threshold where ES6 switches to exponential. Both agree here; control case.",
+      "input": {
+        "big": 1e+21,
+        "just_under": 1e+20
+      },
+      "expected_canonical": "{\"big\":1e+21,\"just_under\":100000000000000000000}",
+      "naive_output": "{\"big\":1e+21,\"just_under\":1e+20}",
+      "naive_is_wrong": true
+    },
+    {
+      "name": "key-non-bmp",
+      "why_it_matters": "UTF-16 order puts the surrogate pair (0xD83D) before 0xFFFD. Code point order reverses it.",
+      "input": {
+        "😀": "grinning",
+        "�": "replacement"
+      },
+      "expected_canonical": "{\"😀\":\"grinning\",\"�\":\"replacement\"}",
+      "naive_output": "{\"\\ufffd\":\"replacement\",\"\\ud83d\\ude00\":\"grinning\"}",
+      "naive_is_wrong": true
+    },
+    {
+      "name": "key-supplementary-plane",
+      "why_it_matters": "Lowest supplementary-plane character against the highest BMP code point.",
+      "input": {
+        "𐀀": "linear b",
+        "￿": "noncharacter"
+      },
+      "expected_canonical": "{\"𐀀\":\"linear b\",\"￿\":\"noncharacter\"}",
+      "naive_output": "{\"\\uffff\":\"noncharacter\",\"\\ud800\\udc00\":\"linear b\"}",
+      "naive_is_wrong": true
+    },
+    {
+      "name": "key-rfc8785-appendix",
+      "why_it_matters": "The ordering example from RFC 8785 itself. If you run one vector, run this one.",
+      "input": {
+        "€": "Euro Sign",
+        "\r": "Carriage Return",
+        "דּ": "Hebrew Letter Dalet With Dagesh",
+        "1": "One",
+        "😀": "Emoji: Grinning Face",
+        "": "Control",
+        "ö": "Latin Small Letter O With Diaeresis"
+      },
+      "expected_canonical": "{\"\\r\":\"Carriage Return\",\"1\":\"One\",\"\":\"Control\",\"ö\":\"Latin Small Letter O With Diaeresis\",\"€\":\"Euro Sign\",\"😀\":\"Emoji: Grinning Face\",\"דּ\":\"Hebrew Letter Dalet With Dagesh\"}",
+      "naive_output": "{\"\\r\":\"Carriage Return\",\"1\":\"One\",\"\\u0080\":\"Control\",\"\\u00f6\":\"Latin Small Letter O With Diaeresis\",\"\\u20ac\":\"Euro Sign\",\"\\ufb33\":\"Hebrew Letter Dalet With Dagesh\",\"\\ud83d\\ude00\":\"Emoji: Grinning Face\"}",
+      "naive_is_wrong": true
+    },
+    {
+      "name": "nested-float-in-details",
+      "why_it_matters": "A money field as a float inside a details object. Divergence need not be top level.",
+      "input": {
+        "details": {
+          "order": "ORD-1001",
+          "fee": 2.5
+        }
+      },
+      "expected_canonical": "{\"details\":{\"fee\":2.5,\"order\":\"ORD-1001\"}}",
+      "naive_output": "{\"details\":{\"fee\":2.5,\"order\":\"ORD-1001\"}}",
+      "naive_is_wrong": false
+    },
+    {
+      "name": "array-of-floats",
+      "why_it_matters": "Arrays serialize element-wise, so the number divergence applies inside them too.",
+      "input": {
+        "samples": [
+          1.0,
+          2.5,
+          1e-07
+        ]
+      },
+      "expected_canonical": "{\"samples\":[1,2.5,1e-7]}",
+      "naive_output": "{\"samples\":[1.0,2.5,1e-07]}",
+      "naive_is_wrong": true
+    }
+  ]
+}
