@@ -78,6 +78,33 @@ shape drifts into the affected territory.
 `jcs.py` here is the corrected implementation. It passes the ordering
 example from the RFC's own appendix.
 
+## Validation
+
+This implementation is checked two ways, both of which you can rerun:
+
+**Against the specification's own test vectors.** `rfc8785_testdata/`
+is vendored unmodified from
+[cyberphone/json-canonicalization](https://github.com/cyberphone/json-canonicalization),
+the reference repository maintained by the RFC's author. All six
+vector files pass, including `values.json` and `weird.json`, which
+carry the ECMAScript number edge cases.
+
+    python3 check_official.py
+
+**Against an independently built implementation.** CertNode publishes
+JCS conformance vectors at
+`certnode.io/.well-known/conformance/v1/jcs.json`. Two implementations
+written separately agree on all ten, including their published SHA-256
+digests, and both reject NaN and Infinity.
+
+    python3 check_certnode.py        # needs network
+
+That second check is the one worth copying. Agreement with the spec
+proves you read it correctly. Agreement with someone else's
+independent implementation is the only thing that proves you will
+interoperate, and almost nobody in this space publishes vectors that
+make it possible.
+
 ## The corpus
 
 `jcs_divergence_vectors.json`, ten inputs. Each carries:
