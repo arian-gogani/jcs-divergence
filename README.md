@@ -5,9 +5,9 @@ checker you can point at your own code.
 
 **Corrected after measuring.** This repo first claimed that most
 implementations calling themselves RFC 8785 are not RFC 8785. I then
-audited eight dedicated JCS libraries across Go and Rust and found all
-eight correct on both axes below. That claim was wrong as stated. The
-audit is in `SURVEY.md`.
+audited dedicated JCS libraries across Go, Rust, Python and
+JavaScript: **17 libraries, 16 correct, one incorrect.** That original
+claim was wrong as stated. The audit is in `SURVEY.md`.
 
 The accurate version is narrower and still worth ten minutes: **if you
 use a dedicated JCS library you are probably fine. If you hand-rolled
@@ -19,6 +19,18 @@ With one measured exception: **which language you hand-rolled it in
 turns out to matter enormously, and JavaScript is nearly immune.** That
 was not what I expected either, so it is measured per language in
 [Other languages](#other-languages) below.
+
+**The single non-conformant library is worth knowing by name.** npm
+`canonical-json@0.4.0` (295K downloads/month) documents its default
+call as RFC 8785 conformant and fails two of the six official test
+cases. Its sort is correct; it then writes the sorted keys into a fresh
+JavaScript object, which silently reorders every integer-like key. It
+also ships a second, correct path, so `hash()` and `stringify()`
+disagree with each other on the same document. This is a conformance
+and interoperability defect rather than a forgery primitive: it gives
+an attacker nothing, and makes honest parties fail to agree. Reproduce
+with `node check_canonical_json.mjs`, which does not execute the
+package.
 
 ```
 python3 check.py
