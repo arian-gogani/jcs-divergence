@@ -37,11 +37,19 @@ No dependencies. Standard library only.
 ## The two divergences
 
 **Key ordering.** RFC 8785 section 3.2.3 requires object keys sorted by
-UTF-16 code unit. Python's `sort_keys` sorts by code point. These
-disagree for every non-BMP character, because UTF-16 encodes those as
-surrogate pairs beginning at 0xD800, which sort *below* BMP characters
-above 0xD800. An emoji key sorts last under one rule and in the middle
-under the other.
+UTF-16 code unit. Python's `sort_keys` sorts by code point.
+
+Precisely when they disagree: UTF-16 encodes supplementary-plane
+characters as a surrogate pair whose first code unit falls in
+U+D800..U+DBFF, so such a key sorts *below* every BMP character in
+U+E000..U+FFFF. Under code point order it sorts above them. The two
+orders agree on everything below U+D800, which is why this stays
+invisible for so long, and disagree exactly when a supplementary-plane
+key is compared against a BMP key at or above U+E000.
+
+Minimal reproduction: `{"\U0001F600": "a", "�": "b"}`. RFC 8785
+puts the emoji first, because `D83D` < `FFFD`. `sort_keys=True` puts it
+second.
 
 **Number serialization.** RFC 8785 section 3.2.2.3 mandates ECMAScript
 `Number::toString`:
