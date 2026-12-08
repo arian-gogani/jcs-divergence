@@ -1,13 +1,25 @@
-# Most "RFC 8785" canonicalizers are not RFC 8785
+# The RFC 8785 trap is hand-rolled canonicalization, not libraries
 
 A ten-vector conformance corpus, a conformant implementation, and a
 checker you can point at your own code.
+
+**Corrected after measuring.** This repo first claimed that most
+implementations calling themselves RFC 8785 are not RFC 8785. I then
+audited eight dedicated JCS libraries across Go and Rust and found all
+eight correct on both axes below. That claim was wrong as stated. The
+audit is in `SURVEY.md`.
+
+The accurate version is narrower and still worth ten minutes: **if you
+use a dedicated JCS library you are probably fine. If you hand-rolled
+canonicalization with `json.dumps(sort_keys=True)`, `JSON.stringify`
+plus a key sort, or the equivalent, you are probably not.** In the
+agent-receipt and attestation space, hand-rolled is the norm.
 
 ```
 python3 check.py
 ```
 
-That runs the implementation almost everyone uses:
+That runs the hand-rolled approach:
 
 ```python
 json.dumps(obj, sort_keys=True, separators=(",", ":"))
