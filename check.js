@@ -14,6 +14,7 @@
  * To check the conformant implementation in this file instead:
  *
  *     node check.js --jcs
+ *     node check.js --official     # and against the RFC author's own vectors
  *
  * To check YOUR implementation, point at a module that exports a
  * canonicalize function:
@@ -106,11 +107,61 @@ function canonicalJcs(value) {
 
 // ---------------------------------------------------------------------------
 
+// Run the conformant implementation against rfc8785_testdata/, vendored
+// unmodified from the specification author's own repository. Same job as
+// check_official.py, so the JS and Python implementations are held to the
+// same external standard.
+function official() {
+  const dir = path.join(__dirname, "rfc8785_testdata");
+  let ins;
+  try {
+    ins = fs.readdirSync(dir).filter((f) => f.startsWith("in_")).sort();
+  } catch {
+    ins = [];
+  }
+  if (!ins.length) {
+    process.stderr.write(`no test data found in ${dir}\n`);
+    return 2;
+  }
+
+  let failed = 0;
+  for (const f of ins) {
+    const name = f.slice(3);
+    const expected = fs.readFileSync(path.join(dir, "out_" + name), "utf8");
+    let got;
+    try {
+      got = canonicalJcs(JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")));
+    } catch (exc) {
+      failed++;
+      process.stdout.write(`[FAIL] ${name.padEnd(18)} threw ${exc && exc.message}\n`);
+      continue;
+    }
+    if (got === expected) {
+      process.stdout.write(`[ok  ] ${name.padEnd(18)} ${Buffer.byteLength(expected)} bytes\n`);
+      continue;
+    }
+    failed++;
+    process.stdout.write(`[FAIL] ${name.padEnd(18)}\n`);
+    for (let i = 0; i < Math.max(got.length, expected.length); i++) {
+      if (got[i] !== expected[i]) {
+        const lo = Math.max(0, i - 30);
+        process.stdout.write(`         first difference at index ${i}\n`);
+        process.stdout.write(`         ours: ...${got.slice(lo, i + 30)}\n`);
+        process.stdout.write(`         spec: ...${expected.slice(lo, i + 30)}\n`);
+        break;
+      }
+    }
+  }
+  process.stdout.write(`\nofficial RFC 8785 suite: ${ins.length - failed}/${ins.length} pass\n`);
+  return failed ? 1 : 0;
+}
+
 function parseArgs(argv) {
-  const args = { jcs: false, impl: null, func: "canonicalize" };
+  const args = { jcs: false, official: false, impl: null, func: "canonicalize" };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--jcs") args.jcs = true;
+    else if (a === "--official") args.official = true;
     else if (a === "--impl") args.impl = argv[++i];
     else if (a.startsWith("--impl=")) args.impl = a.slice(7);
     else if (a === "--func") args.func = argv[++i];
@@ -148,14 +199,16 @@ function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.help) {
     process.stdout.write(
-      "usage: node check.js [--jcs] [--impl ./path.js [--func name]]\n\n" +
+      "usage: node check.js [--jcs|--official] [--impl ./path.js [--func name]]\n\n" +
         "  (default)              the hand-rolled JS approach\n" +
         "  --jcs                  the conformant implementation in this file\n" +
+        "  --official             the conformant one against rfc8785_testdata/\n" +
         "  --impl ./path.js       your module exporting a canonicalize function\n" +
         "  --func name            export name to call (default: canonicalize)\n"
     );
     return 0;
   }
+  if (args.official) return official();
 
   const [fn, label] = loadImpl(args);
   const corpus = JSON.parse(fs.readFileSync(CORPUS, "utf8"));

@@ -11,9 +11,14 @@ audit is in `SURVEY.md`.
 
 The accurate version is narrower and still worth ten minutes: **if you
 use a dedicated JCS library you are probably fine. If you hand-rolled
-canonicalization with `json.dumps(sort_keys=True)`, `JSON.stringify`
-plus a key sort, or the equivalent, you are probably not.** In the
+canonicalization with `json.dumps(sort_keys=True)`, `sort.Strings` plus
+`strconv`, or the equivalent, you are probably not.** In the
 agent-receipt and attestation space, hand-rolled is the norm.
+
+With one measured exception: **which language you hand-rolled it in
+turns out to matter enormously, and JavaScript is nearly immune.** That
+was not what I expected either, so it is measured per language in
+[Other languages](#other-languages) below.
 
 ```
 python3 check.py
@@ -124,6 +129,55 @@ proves you read it correctly. Agreement with someone else's
 independent implementation is the only thing that proves you will
 interoperate, and almost nobody in this space publishes vectors that
 make it possible.
+
+## Other languages
+
+The same hand-rolled approach, measured in three languages against the
+same ten vectors. The hazard is not uniform, and that surprised me.
+
+| language | hand-rolled result | why |
+|---|---|---|
+| Python | **1/10** | `sort_keys` is code point order, `json.dumps` floats are not ES6 |
+| Go | **3/10** | `sort.Strings` is byte order, `strconv` `'g'` is not ES6 |
+| JavaScript | **9/10** | `.sort()` on strings already is UTF-16 order, `String(n)` already is ES6 |
+
+Run them yourself: `python3 check.py`, `go run check.go`, `node check.js`.
+Each takes `--jcs` to run a corrected implementation in the same file,
+and all three then pass 10/10.
+
+**JavaScript is nearly immune, for two accidental reasons.** ECMAScript
+defines string comparison on UTF-16 code units, so `.sort()` is already
+the ordering RFC 8785 asks for. And `Number::toString` is not merely
+*compatible* with the spec's number rule, it *is* the spec's number
+rule, because RFC 8785 adopted ECMAScript's algorithm by reference. A
+JS developer writing the naive thing gets both axes right without
+knowing either rule exists.
+
+**But JS has its own trap the other two do not**, and it is the single
+vector it fails. JavaScript objects do not preserve insertion order for
+integer-like keys: they are emitted first, in ascending numeric order,
+before any string key. So the moment you round-trip through a plain
+object, `{"1": ...}` jumps ahead of `{"\r": ...}`, which is wrong under
+RFC 8785 because `\r` is U+000D and `1` is U+0031.
+
+```
+Object.keys(appendixVector).sort()
+  -> ["\r","1","","ö","€","😀","דּ"]   // correct
+Object.keys(rebuiltObject)
+  -> ["1","\r","","ö","€","😀","דּ"]   // "1" jumped the queue
+```
+
+The fix is to never rebuild a plain object: emit the JSON string
+directly in sorted key order, or key a `Map` on the strings and
+serialize that.
+
+So the honest per-language advice is the opposite of uniform. In Go and
+Python, assume a hand-rolled canonicalizer is wrong until a corpus says
+otherwise. In JavaScript, assume it is right on both documented axes
+and check the integer-key trap instead. Java, Kotlin, C#, and the rest
+are unaudited; Java's `String.compareTo` is UTF-16 and so is likely
+fine on ordering, while C#'s default string comparison is
+culture-sensitive and is the one I would check first.
 
 ## The corpus
 
